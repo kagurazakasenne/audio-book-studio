@@ -45,6 +45,14 @@
 - `tests/check_frontend_api.py`（按便携版布局写死了 `audiobook_tool/`，在仓库布局下必崩；
   功能已由 `check_frontend.js` + `check_api.py` 覆盖）。
 
+**开箱可用（一键包）**
+- 启动时探测 `models\*\model.safetensors`：没有权重就在控制台直接提示「双击 下载模型.bat」，
+  不再等到用户点「开始生成」才报错。
+- `自检.bat` 的检查分成三类：**必需**（campplus / ffmpeg / ffprobe）、**需自行下载**（TTS 权重）、
+  **可选**（示例参考音频）。缺权重不再算失败——自检会明确写「包本身完整」+「还差一步：下载权重」。
+- 示例参考音频 `ref_tight.wav` 有版权，不随包分发；缺它不影响使用（上传自己的人声即可，
+  `reference_audio\` 与 `work\` 在首次使用时自动创建）。
+
 **模型（重要）**
 - 仓库**不包含**任何权重：默认用 **1.7B-Base** 克隆、**1.7B-CustomVoice** 预置音色，原版默认是 **0.6B-Base**。
 - `setup.ps1` 增加 `-Model 1.7b | 1.7b-cv | 0.6b | none`，并会下载 `campplus.onnx`（27MB）。
