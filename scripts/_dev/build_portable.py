@@ -415,8 +415,25 @@ if not exist "%ROOT%audiobook_tool\server.py" (
   pause
   exit /b 1
 )
+rem 权重是唯一不在包内的东西：启动时就查，别等用户点了生成才报错
+set "HASMODEL="
+for /d %%D in ("%ROOT%models\*") do if exist "%%~D\model.safetensors" set "HASMODEL=1"
+if not defined HASMODEL (
+  echo.
+  echo ============================================================
+  echo   [!] 还没下载 TTS 权重，现在还不能生成音频。
+  echo       双击本目录下的  [下载模型.bat]  下载（默认 1.7B，约 4.3 GB）。
+  echo       下载完再双击  [启动.bat]  即可 —— 其余依赖都已在包内，
+  echo       不需要装 Python / pip / ffmpeg，也不需要管理员权限。
+  echo ------------------------------------------------------------
+  echo   [!] TTS weights not found. Double-click "download model.bat"
+  echo       first (about 4.3 GB). Everything else is bundled.
+  echo ============================================================
+  echo.
+  ping -n 6 127.0.0.1 >nul
+)
 echo ============================================================
-echo   Audiobook Tool Studio  -  ready-to-run package
+echo   Audio Book Studio  -  ready-to-run package
 echo   python : %ROOT%python\python.exe
 echo   app    : %ROOT%audiobook_tool\server.py
 echo   url    : http://127.0.0.1:7860   (browser opens automatically)

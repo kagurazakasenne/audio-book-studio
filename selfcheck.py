@@ -20,9 +20,26 @@ except Exception as e:                                   # noqa: BLE001
     sys.exit(1)
 
 print('  --- 路径解析 ---')
-for k in ('MODEL_DIR', 'DEFAULT_REF_AUDIO', 'CAMPPLUS_ONNX', 'FFMPEG', 'FFPROBE'):
-    v = getattr(config, k)
-    ok = os.path.exists(v)
+# 分三类，别把「本来就该自己下」的东西算成包坏了：
+#   必需   : 缺了就是发行包不完整
+#   MODEL_DIR        : TTS 权重 4.3 GB，不进 GitHub，要双击「下载模型.bat」
+#   DEFAULT_REF_AUDIO: 示例参考音频，有版权不随包分发，用户上传自己的音色即可
+REQUIRED_PATHS = ('CAMPPLUS_ONNX', 'FFMPEG', 'FFPROBE')
+OPTIONAL_PATHS = {
+    'MODEL_DIR': '需要下载：双击「下载模型.bat」（默认 1.7B，约 4.3 GB）',
+    'DEFAULT_REF_AUDIO': '示例音频，可选；上传一段 5~10 秒自己的人声即可',
+}
+model_ready = True
+for k in REQUIRED_PATHS + tuple(OPTIONAL_PATHS):
+    v = getattr(config, k, '')
+    ok = bool(v) and os.path.exists(v)
+    if k in OPTIONAL_PATHS:
+        print(f"  {'OK  ' if ok else 'TODO'} {k:<18} {v if v else '（未设置）'}")
+        if not ok:
+            print(f'       {OPTIONAL_PATHS[k]}')
+            if k == 'MODEL_DIR':
+                model_ready = False
+        continue
     bad += 0 if ok else 1
     print(f"  {'OK  ' if ok else 'MISS'} {k:<18} {v}")
 print(f'  （包根 PACKAGE_ROOT = {config.PACKAGE_ROOT}）')
@@ -75,4 +92,8 @@ except Exception:                                        # noqa: BLE001
 
 if bad:
     print(f'\n自检结果: {bad} 项未通过（见上面 MISS / !! / WARN）')
+else:
+    print('\n自检结果: 包本身完整，依赖与 CUDA 都正常')
+    if not model_ready:
+        print('  还差一步：双击「下载模型.bat」下载 TTS 权重（约 4.3 GB），下完就能生成。')
 sys.exit(1 if bad else 0)
