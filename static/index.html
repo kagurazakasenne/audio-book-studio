@@ -1,14 +1,14 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN" data-theme="auto">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>有声书生成工具</title>
-<link rel="stylesheet" href="/static/app.css?v=20261031">
+<link rel="stylesheet" href="/static/app.css?v=20261128b">
 </head>
 <body>
 
-<!-- ═══════════ 顶栏 ═══════════ -->
+<!-- ═══════════ 顶栏：品牌 + 页签 + 主题 ═══════════ -->
 <header class="topbar">
   <div class="brand">
     <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -18,7 +18,12 @@
     <span class="brand-name">有声书生成工具</span>
   </div>
 
-  <div class="topbar-meta" id="cfgChips"></div>
+  <nav class="tabs" id="tabs">
+    <button class="tab is-active" data-view="generate">生成书</button>
+    <button class="tab" data-view="library">书库<span class="tab-badge" id="bookCount" hidden></span></button>
+    <button class="tab" data-view="polyphone">多音字<span class="tab-badge" id="polyCount" hidden></span></button>
+    <button class="tab" data-view="settings">设置<span class="tab-dot" id="settingsDirty" hidden title="有未保存的修改"></span></button>
+  </nav>
 
   <div class="topbar-actions">
     <button class="icon-btn" id="btnTheme" title="切换主题" aria-label="切换主题">
@@ -28,204 +33,303 @@
   </div>
 </header>
 
-<!-- ═══════════ 主体 ═══════════ -->
-<div class="shell">
+<main class="main">
 
-  <!-- ── 左侧栏 ── -->
-  <aside class="sidebar">
-    <nav class="nav">
-      <button class="nav-item is-active" data-view="generate">
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-        <span>生成书</span>
-      </button>
-      <button class="nav-item" data-view="library">
-        <svg viewBox="0 0 24 24"><path d="M4 5h4v14H4zM10 5h4v14h-4zM16 7l4-1 2 12-4 1z"/></svg>
-        <span>书库</span>
-        <span class="nav-badge" id="bookCount">0</span>
-      </button>
-      <button class="nav-item" data-view="settings">
-        <svg viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h4M12 17h8"/><circle cx="14" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-        <span>设置</span>
-      </button>
-    </nav>
-
-    <div class="sidebar-scroll">
-      <div class="side-label">书库</div>
-      <div id="sideBooks" class="side-books"><div class="empty-sm">暂无项目</div></div>
+  <!-- ═══════════ 生成书：三步 ═══════════ -->
+  <section class="view is-active" id="view-generate">
+    <div class="view-head">
+      <h1>生成书</h1>
+      <p>选一本电子书，选一个声音，点开始。中途可以停下，之后在「书库」里接着做。</p>
     </div>
 
-    <div class="sidebar-foot">
-      <div class="path-hint" id="pathHint"></div>
-      <button class="btn btn-ghost btn-block" id="btnOpenOut">
-        <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        打开输出目录
-      </button>
-    </div>
-  </aside>
+    <div class="steps">
+      <!-- 第 1 步 -->
+      <div class="card" id="stepBook">
+        <div class="card-head">
+          <span class="step" data-n="1">1</span><h2>选书</h2>
+          <span class="head-note" id="bookHeadNote"></span>
+        </div>
+        <div class="card-body">
+          <div class="row">
+            <select id="fileSel" aria-label="选择电子书"><option value="">— 选择电子书 —</option></select>
+            <label class="btn btn-ghost file-btn">
+              <svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+              上传电子书
+              <input type="file" id="fileUp" accept=".epub,.mobi,.azw3,.azw,.txt" hidden>
+            </label>
+          </div>
+          <div class="hint">支持 EPUB / MOBI / AZW3 / TXT。也可以直接把文件放进 <code>input</code> 文件夹。</div>
 
-  <!-- ── 主区 ── -->
-  <main class="main">
-
-    <!-- 生成书 -->
-    <section class="view is-active" id="view-generate">
-      <div class="view-head">
-        <h1>生成书</h1>
-        <p>把 <code>input/</code> 里的电子书转成有声书。合集会列出分册供勾选。</p>
+          <div id="bookInfo" hidden>
+            <div class="summary" id="bookStats"></div>
+            <div id="volBox" class="vol-box" hidden></div>
+            <details class="chapters">
+              <summary>查看章节</summary>
+              <div class="preview-out" id="previewOut"></div>
+            </details>
+          </div>
+        </div>
       </div>
 
-      <div class="grid">
-        <!-- 步骤 1 -->
-        <div class="card">
-          <div class="card-head"><span class="step">1</span><h2>选择电子书</h2></div>
-          <div class="card-body">
+      <!-- 第 2 步 -->
+      <div class="card" id="stepVoice">
+        <div class="card-head">
+          <span class="step" data-n="2">2</span><h2>选声音</h2>
+          <span class="head-note" id="voiceHeadNote"></span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label>已保存的声音</label>
+            <div class="row">
+              <select id="profileSel" aria-label="已保存的声音"></select>
+              <button class="btn btn-ghost" id="btnProfileSave" type="button">存为新的</button>
+              <button class="btn btn-ghost" id="btnProfileUpdate" type="button" disabled>保存修改</button>
+              <button class="btn btn-danger-ghost" id="btnProfileDel" type="button" disabled>删除</button>
+            </div>
+            <input type="text" id="profileName" spellcheck="false" class="name-in"
+                   placeholder="声音名称（保存时用；留空自动取参考音频名）" aria-label="声音名称">
+            <div class="hint" id="profileHint"></div>
+          </div>
+
+          <div class="field">
+            <label>用哪种声音</label>
+            <div class="voice-modes" id="voiceModes"></div>
+          </div>
+
+          <div id="clonePane">
             <div class="field">
-              <label for="fileSel">输入目录中的文件</label>
-              <select id="fileSel"><option value="">— 请选择 —</option></select>
+              <label for="refText">参考音频里读的是哪段话（要逐字一致）</label>
+              <textarea id="refText" rows="3" spellcheck="false"
+                placeholder="把参考音频里说的话原样打出来。文字和音频对不上，声音就会飘"></textarea>
+            </div>
+            <div class="field">
+              <label>参考音频</label>
+              <div class="row">
+                <audio id="refPlayer" controls preload="none"></audio>
+                <label class="btn btn-ghost file-btn">
+                  <svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+                  上传音频
+                  <input type="file" id="refUp" accept="audio/*" hidden>
+                </label>
+              </div>
+              <div class="hint" id="refHint"></div>
+              <ul class="ref-warn" id="refWarn" hidden></ul>
+            </div>
+          </div>
+
+          <div id="presetPane" hidden>
+            <div class="two-col">
+              <div class="field">
+                <label for="spkSel">预置声音</label>
+                <select id="spkSel"></select>
+              </div>
+              <div class="field">
+                <label for="instructInput">朗读风格（可不填）</label>
+                <input type="text" id="instructInput" spellcheck="false"
+                       placeholder="例：用平静的旁白语气朗读">
+              </div>
+            </div>
+          </div>
+
+          <!-- 试听：用上面选的声音 + 当前设置合一句，听着对了再开始 -->
+          <div class="try-box">
+            <div class="try-head">
+              <b>试听一下</b>
+              <span class="hint" style="margin:0">用上面这个声音、按「设置」里的参数合一句，不写进书里。</span>
             </div>
             <div class="row">
-              <button class="btn btn-primary" id="btnParse">解析预览</button>
-              <label class="btn btn-ghost file-btn">
-                上传电子书
-                <input type="file" id="fileUp" accept=".epub,.mobi,.azw3,.azw,.txt" hidden>
-              </label>
+              <input type="text" id="tryText" class="grow" spellcheck="false" maxlength="150"
+                     aria-label="试听用的句子"
+                     value="夜深了，街上的行人渐渐散去，只剩下远处传来的钟声。">
+              <button class="btn btn-primary" id="btnTry" type="button">试听</button>
             </div>
-          </div>
-        </div>
-
-        <!-- 步骤 2 -->
-        <div class="card">
-          <div class="card-head"><span class="step">2</span><h2>选择分册</h2></div>
-          <div class="card-body">
-            <div id="volBox" class="vol-box"><div class="empty-sm">先解析预览</div></div>
-          </div>
-        </div>
-
-        <!-- 步骤 3 -->
-        <div class="card span-2">
-          <div class="card-head"><span class="step">3</span><h2>音色设置</h2></div>
-          <div class="card-body two-col">
-            <div>
-              <div class="field">
-                <label for="refText">参考音色对应文本（须与音频内容一致）</label>
-                <textarea id="refText" rows="3" spellcheck="false"
-                  placeholder="粘贴与参考音频逐字一致的文字；不填无法开始生成"></textarea>
-              </div>
-              <div class="field">
-                <label>参考音频</label>
-                <div class="row">
-                  <audio id="refPlayer" controls preload="none" src="/api/ref-audio"></audio>
-                  <label class="btn btn-ghost file-btn">
-                    换一个
-                    <input type="file" id="refUp" accept="audio/*" hidden>
-                  </label>
-                </div>
-                <div class="hint" id="refHint"></div>
-              </div>
-            </div>
-            <div class="preview-pane">
-              <div class="field">
-                <label for="bookName">书名（可选，留空用文件名）</label>
-                <input type="text" id="bookName" placeholder="留空则使用文件中的书名">
-              </div>
-              <div id="previewOut" class="preview-out"><div class="empty-sm">解析后在这里显示章节预览</div></div>
+            <div class="row try-out" id="tryOut" hidden>
+              <audio id="tryPlayer" controls preload="metadata"></audio>
+              <span class="hint" id="tryHint" style="margin:0"></span>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="actionbar">
-        <button class="btn btn-primary btn-lg" id="btnStart">
-          <svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></svg>
-          开始生成
-        </button>
-        <button class="btn btn-danger btn-lg" id="btnStop" disabled>
-          <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-          停止
-        </button>
-        <span class="action-hint">生成过程中可随时停止，进度会保存，之后可在书库继续。</span>
+      <!-- 第 3 步 -->
+      <div class="card" id="stepGo">
+        <div class="card-head">
+          <span class="step" data-n="3">3</span><h2>开始</h2>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label for="bookName">书名（可不填，默认用书里的名字）</label>
+            <input type="text" id="bookName" placeholder="留空则使用书中的书名" spellcheck="false">
+          </div>
+          <div class="chips" id="goChips"></div>
+          <div class="row go-row">
+            <button class="btn btn-primary btn-lg" id="btnStart">
+              <svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></svg>
+              开始生成
+            </button>
+            <button class="btn btn-danger btn-lg" id="btnStop" disabled>
+              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              停止
+            </button>
+            <span class="hint" style="margin:0">停止后进度会保留，之后在「书库」里点「继续生成」。</span>
+          </div>
+        </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- 书库 -->
-    <section class="view" id="view-library">
-      <div class="view-head">
+  <!-- ═══════════ 书库 ═══════════ -->
+  <section class="view" id="view-library">
+    <div class="view-head row between">
+      <div>
         <h1>书库</h1>
-        <p>选择项目继续生成；已保存的音色配置会自动恢复。</p>
+        <p>生成过的书都在这里。可以试听、继续生成，或复制路径到资源管理器里打开。</p>
       </div>
-      <div class="lib-list" id="libList"></div>
-    </section>
-
-    <!-- 设置 -->
-    <section class="view" id="view-settings">
-      <div class="view-head">
-        <h1>设置</h1>
-        <p>调整后续生成的参数。生成中参数会锁定，停止后才能修改。</p>
+      <div class="row">
+        <span class="path-hint" id="outputDir" title="输出目录"></span>
+        <button class="btn btn-ghost" id="btnCopyOut" type="button">
+          <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></svg>
+          复制路径
+        </button>
+        <button class="btn btn-ghost" id="btnRefresh" type="button" title="刷新列表">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+          刷新
+        </button>
       </div>
+    </div>
+    <div class="lib-list" id="libList"></div>
+  </section>
 
-      <div class="settings-note" id="settingsNote">
-        <strong>注意：</strong>修改「分段字数 / temp / top_p / rep」会改变段缓存指纹。
-        对已有书点「继续生成」时，已完成的章节会保留，未完成的章节会按新参数重新生成——
-        可能出现前后章节参数不一致，换参数后建议直接开新书。
-      </div>
+  <!-- ═══════════ 多音字 ═══════════ -->
+  <section class="view" id="view-polyphone">
+    <div class="view-head">
+      <h1>多音字</h1>
+      <p>把容易读错的词换成同音写法，让模型读对。只影响读音，书稿原文不变。</p>
+    </div>
 
-      <div class="settings-grid">
-        <div class="card">
-          <div class="card-head"><h2>生成参数</h2></div>
-          <div class="card-body" id="settingsParams"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-head"><h2>切分算法与段缓存</h2></div>
-          <div class="card-body">
-            <div class="field">
-              <label for="setSegVersion">切分算法</label>
-              <input id="setSegVersion" type="text" disabled>
-              <div class="hint" id="helpSegVersion"></div>
-            </div>
-            <div class="field">
-              <label for="setMaxNew">最大 token 数（固定）</label>
-              <input id="setMaxNew" type="text" disabled>
-              <div class="hint">2048 是当前基准；调低会在长段上撞顶截断，产生噪声尾。</div>
-            </div>
-            <div class="hint" id="settingsPath"></div>
-          </div>
-        </div>
-
-        <div class="card span-2">
-          <div class="card-head"><h2>批处理与显存</h2></div>
-          <div class="card-body">
-            <div class="field">
-              <label for="setBatch">批处理大小（段/批）</label>
-              <div class="row">
-                <input id="setBatch" type="number" min="1" max="16" step="1" class="input-num">
-                <button class="btn btn-ghost" id="btnSuggestBatch" type="button">按显存推荐</button>
-                <span class="hint" id="gpuHint" style="margin:0"></span>
-              </div>
-              <div class="hint" id="helpBatch"></div>
-            </div>
-            <table class="settings-table">
-              <thead><tr><th>显存</th><th>建议 batch</th><th>说明</th></tr></thead>
-              <tbody>
-                <tr><td>6–10 GB</td><td>4</td><td>默认安全值</td></tr>
-                <tr><td>12–18 GB</td><td>8</td><td>更快，显存仍有富余</td></tr>
-                <tr><td>20 GB+（Windows/WDDM）</td><td>8</td><td>16 会溢出到共享内存，反而更慢</td></tr>
-              </tbody>
-            </table>
-          </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>词表 <span class="head-note" id="polyStats"></span></h2>
+        <div class="head-actions">
+          <select id="polyFilter" aria-label="筛选">
+            <option value="all">全部</option>
+            <option value="rule">只看规则</option>
+            <option value="exception">只看例外</option>
+          </select>
+          <input type="search" id="polySearch" class="poly-search" placeholder="搜索" spellcheck="false" autocomplete="off" aria-label="搜索词表">
         </div>
       </div>
-
-      <div class="settings-actions">
-        <button class="btn btn-primary btn-lg" id="btnSaveSettings" type="button">保存设置</button>
-        <button class="btn btn-ghost btn-lg" id="btnResetSettings" type="button">恢复默认</button>
-        <span class="action-hint" id="settingsStatus"></span>
+      <div class="card-body">
+        <div class="explain">
+          <b>规则</b>：写「银行 → 银航」，读到这里就按「银航」念。
+          <b>例外</b>：只写词，读到这里保持原样，优先级比规则高。
+          <span class="text-3">不确定加什么？用下面的「智能建议」扫一遍书稿。</span>
+        </div>
+        <div class="row toolbar">
+          <button class="btn btn-ghost" id="btnPolyAdd" type="button">+ 规则</button>
+          <button class="btn btn-ghost" id="btnPolyAddExc" type="button">+ 例外</button>
+          <span class="sep"></span>
+          <button class="btn btn-ghost" id="btnPolyExamples" type="button" title="常见的多音字词（银行、重庆、音乐…）">载入常用词</button>
+          <button class="btn btn-ghost" id="btnPolyPresets" type="button" title="读 dì / dé 的词，配合单字规则「地→的」使用">载入 地/得 例外</button>
+          <label class="btn btn-ghost file-btn">
+            导入
+            <input type="file" id="polyImport" accept=".txt,.csv,.tsv,.json" hidden>
+          </label>
+          <a class="btn btn-ghost" id="btnPolyExportTxt" href="/api/polyphone/export" download>导出 TXT</a>
+          <a class="btn btn-ghost" id="btnPolyExportJson" href="/api/polyphone/export?fmt=json" download>导出 JSON</a>
+          <span class="grow"></span>
+          <button class="btn btn-primary" id="btnPolySave" type="button">保存词表</button>
+        </div>
+        <div class="warn-line" id="polyDup" hidden></div>
+        <div class="poly-table-wrap">
+          <table class="poly-table">
+            <thead>
+              <tr>
+                <th style="width:28px" title="启用"><input type="checkbox" id="polyHeadEn" checked aria-label="全部启用"></th>
+                <th style="width:56px">类型</th>
+                <th>词</th>
+                <th>读作</th>
+                <th>备注</th>
+                <th style="width:44px"></th>
+              </tr>
+            </thead>
+            <tbody id="polyRows"></tbody>
+          </table>
+        </div>
+        <div class="hint">导出的 TXT 改完可以直接再导入。行首加 <code>-</code> 表示停用。</div>
       </div>
-    </section>
+    </div>
 
-  </main>
-</div>
+    <div class="card">
+      <div class="card-head"><h2>试一下</h2></div>
+      <div class="card-body">
+        <div class="row">
+          <input type="text" id="polyTestIn" spellcheck="false" class="grow"
+                 placeholder="粘贴一句话，例如：他走进银行，看见行长在重庆出差。">
+          <button class="btn btn-ghost" id="btnPolyTest" type="button">试一下</button>
+        </div>
+        <div class="poly-test-out" id="polyTestOut" hidden></div>
+        <div class="hint" id="polyTestInfo"></div>
+      </div>
+    </div>
 
-<!-- ═══════════ 底部：进度 + 日志 ═══════════ -->
+    <div class="card">
+      <div class="card-head"><h2>智能建议</h2><span class="head-note">扫描一本书，列出可能读错的词和改法。勾选后才会写进词表。</span></div>
+      <div class="card-body">
+        <div class="row toolbar">
+          <select id="rwScanFile" class="grow"></select>
+          <button class="btn btn-ghost" id="btnRwScan" type="button">扫描这本书</button>
+          <button class="btn btn-ghost" id="btnRwAll" type="button">全选</button>
+          <button class="btn btn-ghost" id="btnRwNone" type="button">全不选</button>
+          <button class="btn btn-primary" id="btnRwApply" type="button" disabled>加入词表</button>
+        </div>
+        <div class="hint" id="rwInfo"></div>
+        <div class="poly-table-wrap" id="rwWrap" hidden>
+          <table class="poly-table">
+            <thead>
+              <tr>
+                <th style="width:28px"><input type="checkbox" id="rwHead" aria-label="全选"></th>
+                <th style="width:64px">类型</th>
+                <th>词</th>
+                <th>改法</th>
+                <th style="width:56px">次数</th>
+                <th>原因</th>
+                <th>书里的原句</th>
+              </tr>
+            </thead>
+            <tbody id="rwRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 设置 ═══════════ -->
+  <section class="view" id="view-settings">
+    <div class="view-head">
+      <h1>设置</h1>
+      <p>不确定的就保持默认。每一项旁边都标了改了之后会发生什么。</p>
+    </div>
+
+    <div class="legend">
+      <span><i class="tag" data-i="regen">需重新生成</i>旧音频作废，下次重新合成</span>
+      <span><i class="tag" data-i="remux">快速重拼</i>不重新合成，几秒钟重新拼一遍</span>
+      <span><i class="tag" data-i="new">仅新内容</i>已生成的不变，只影响之后生成的</span>
+      <span><i class="tag" data-i="speed">只影响速度</i>声音不变</span>
+    </div>
+
+    <div class="settings-grid" id="settingsGrid"></div>
+
+    <div class="actionbar settings-actions">
+      <button class="btn btn-primary btn-lg" id="btnSaveSettings" type="button">保存设置</button>
+      <button class="btn btn-ghost btn-lg" id="btnResetSettings" type="button">恢复默认</button>
+      <span class="hint" id="settingsStatus" style="margin:0"></span>
+    </div>
+  </section>
+
+</main>
+
+<!-- ═══════════ 底部：任务状态 + 日志 ═══════════ -->
 <footer class="dock" id="dock">
   <div class="dock-head" id="dockToggle">
     <div class="dock-left">
@@ -234,11 +338,12 @@
       <span class="dock-sub" id="jobSub"></span>
     </div>
     <div class="dock-right">
-      <div class="progress" title="当前章节进度">
-        <div class="progress-fill" id="progFill"></div>
-      </div>
-      <span class="dock-pct" id="progPct">0%</span>
-      <button class="icon-btn" id="btnDock" title="展开/收起日志">
+      <button class="btn btn-ghost btn-sm" id="btnDockListen" type="button" hidden>
+        <svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></svg>试听
+      </button>
+      <div class="progress" title="进度"><div class="progress-fill" id="progFill"></div></div>
+      <span class="dock-pct" id="progPct"></span>
+      <button class="icon-btn" id="btnDock" title="展开/收起日志" aria-label="展开或收起日志">
         <svg viewBox="0 0 24 24" class="i-chev"><path d="M6 15l6-6 6 6"/></svg>
       </button>
     </div>
@@ -246,6 +351,59 @@
   <pre class="log" id="log"></pre>
 </footer>
 
-<script src="/static/app.js?v=20261031"></script>
+<!-- ═══════════ 试听 ═══════════ -->
+<div class="modal" id="listenModal" hidden>
+  <div class="modal-mask" data-close="1"></div>
+  <div class="modal-box" role="dialog" aria-label="试听">
+    <div class="modal-head">
+      <h2 id="listenTitle">试听</h2>
+      <span class="head-note" id="listenInfo"></span>
+      <button class="icon-btn" data-close="1" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="track-list" id="trackList"></div>
+    </div>
+    <div class="player" id="playerBar">
+      <div class="player-title" id="playTitle">—</div>
+      <input type="range" class="seek" id="playSeek" min="0" max="1000" value="0" step="1" aria-label="播放进度">
+      <div class="player-times"><span id="playCur">0:00</span><span id="playDur">0:00</span></div>
+      <div class="player-btns">
+        <button class="icon-btn btn-lg-ic" id="btnPrev" title="上一个" aria-label="上一个">
+          <svg viewBox="0 0 24 24"><path d="M18 6v12L9 12zM6 5v14"/></svg>
+        </button>
+        <button class="play-btn" id="btnPlay" title="播放/暂停" aria-label="播放或暂停">
+          <svg viewBox="0 0 24 24" class="ic-play"><path d="M8 5l12 7-12 7z"/></svg>
+          <svg viewBox="0 0 24 24" class="ic-pause"><path d="M8 5v14M16 5v14"/></svg>
+        </button>
+        <button class="icon-btn btn-lg-ic" id="btnNext" title="下一个" aria-label="下一个">
+          <svg viewBox="0 0 24 24"><path d="M6 6v12l9-6zM18 5v14"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 关掉弹窗后留在角落的迷你播放条 -->
+<div class="mini" id="miniPlayer" hidden>
+  <button class="icon-btn" id="miniOpen" title="打开播放器" aria-label="打开播放器">
+    <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 9h16"/></svg>
+  </button>
+  <span class="mini-title" id="miniTitle"></span>
+  <button class="icon-btn" id="miniPrev" title="上一个" aria-label="上一个">
+    <svg viewBox="0 0 24 24"><path d="M18 6v12L9 12zM6 5v14"/></svg>
+  </button>
+  <button class="icon-btn" id="miniPlay" title="播放/暂停" aria-label="播放或暂停">
+    <svg viewBox="0 0 24 24" class="ic-play"><path d="M8 5l12 7-12 7z"/></svg>
+    <svg viewBox="0 0 24 24" class="ic-pause"><path d="M8 5v14M16 5v14"/></svg>
+  </button>
+  <button class="icon-btn" id="miniClose" title="停止并关闭" aria-label="停止并关闭">
+    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/static/app.js?v=20261128b"></script>
 </body>
 </html>

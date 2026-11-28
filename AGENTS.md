@@ -15,14 +15,20 @@ FastAPI 后端（`server.py`）+ 自写前端（`static/`）。
 
 ```
 audiobook_tool/          ← 仓库根，也是 git 根
-  server.py              Web 后端（FastAPI，11 个 API）
-  static/                前端（index.html / app.css / app.js，无框架）
-  engine.py              分段、生成、质检门接线、拼接、状态机
+  server.py              Web 后端（FastAPI：生成任务 / 书库 / 试听 / 词表 / 设置）
+  static/                前端（index.html / app.css / app.js，无框架，四个页签）
+  engine.py              分段、生成、质检门接线、拼接、状态机、试听合成
   quality.py             质检门实现（CAM++ 声纹 + 谱指标）
   ebook.py               电子书解析（EPUB/MOBI/AZW3/TXT）
   text_clean.py          文本清洗
   config.py              全部参数与路径解析
   speaker.py             多角色第一层（已实现、已测试，**尚未接入引擎**）
+  profiles.py            音色配置（预设）：参考音频副本 + 参数快照
+  pronounce.py           多音字词表（规则 / 例外）+ 导入导出
+  rewrite.py             智能建议（pypinyin 定读音 / jieba 定词性）
+  refprep.py             参考音频体检与净化（PREP_VERSION 变了会让旧净化缓存失效）
+  postproc.py            段级电平归一 / 拼接 / ffmpeg 封装
+  tests/                 不需要显卡的自查脚本（check_api / check_pronounce / check_modules / check_frontend.js）
   setup.ps1              一键安装（建 venv / 装依赖 / 下模型 / 自检）
   selfcheck.py           环境自检      selftest_model.py  模型出声测试
   scripts/               对外工具（12 个）
@@ -152,3 +158,21 @@ temp/topp/rep/maxnew
 | `tts_eval/README.md` | 已否决的 6 个引擎、3 个会让指标骗人的陷阱、评测流程 |
 | `tts_eval/reports/baseline.md` | 当前采纳的声音基准（全章 526 段实测数据） |
 | `README.md` | 面向使用者的安装与使用说明 |
+
+---
+
+## 本 fork 的额外约定（增强界面版）
+
+1. **试听（`/api/preview`）必须和正式生成同一条后处理链**：净化 → 采样 → `_polish` → 段间静音 →
+   `_encode_chapter`（语速 + loudnorm + mp3）。只允许少掉「多候选 + 质检门」这两步（试听要快）。
+   改了后处理顺序或参数，试听要一起改，否则「听着好、生成出来不一样」比没有试听更糟。
+2. **试听不进段缓存，也不进书**：结果只落在 `work/preview/pv_<指纹>.mp3`，文件名就是指纹
+   （`chunk_cache_key + assembly_sig + 切好的句子`）。改指纹算法等于让所有试听失效——可以接受。
+3. **生成中不允许试听 / 改参数**：它们共用同一份全局 `_voice` 与显存。界面上用 `syncLock()` 统一锁；
+   新增按钮记得加进 `app.js` 的 `LOCKED` 选择器。
+4. **前端 id 与接口名**：改完先跑 `node tests/check_frontend.js`（会校验 JS 用到的 id 是否都存在于
+   index.html、前端调用的 `/api/*` 是否都有路由）。改了静态文件记得同步改 `index.html` 里的 `?v=`。
+5. **接口回归**：服务起来后跑 `python tests/check_api.py http://127.0.0.1:7860`，包含路径越界、
+   跨源 `Origin`、非本机 `Host`、Range、词表往返等 45+ 项。
+6. **不要再把「打开输出目录 / 浏览器目录页」加回来**：判据是它依赖 shell 调用（ShellExecute /
+   explorer），在受保护目录、提权运行时必然失败；用「复制路径」代替。

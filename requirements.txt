@@ -43,3 +43,8 @@ huggingface_hub==0.36.2
 # 不使用 PyPI 版本，改为安装本包自带的源码以保证与开发机行为一致：
 #   pip install -e vendor/Qwen3-TTS
 # （对应的发行版本是 qwen-tts==0.1.1）
+
+# ---- 多音字（发音改写建议）----
+# 已随包放在 python/Lib/site-packages 下，一般无需再装；手工环境请装这两个：
+pypinyin==0.50.0
+jieba==0.42.1

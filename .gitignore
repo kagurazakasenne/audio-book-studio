@@ -3,8 +3,18 @@
 #  原则：代码/文档/脚本/评测入库；模型、二进制、素材、产物不入库
 # ============================================================
 
-# ── 模型权重（约 2.4GB，setup.ps1 会自动下载）─────────────
+# ── 模型权重（约 2.4GB～9GB，setup.ps1 会自动下载；**绝不入库**）──────
+#    1.7B-Base / 1.7B-CustomVoice / 0.6B-Base 三选一或全放，见 docs/模型下载.md
 models/
+*.safetensors
+*.onnx
+*.ckpt
+*.pth
+*.gguf
+*.bin
+#    ModelScope 缓存目录（snapshot 下载会建）
+.cache/
+_campplus_tmp/
 
 # ── 二进制工具（ffmpeg/ffprobe，约 176MB）────────────────
 bin/
@@ -33,7 +43,13 @@ work/
 __pycache__/
 *.py[cod]
 .venv/
+envs/
 *.egg-info/
+# jieba 第一次分词会把缓存写在代码目录下（约 9MB）
+jieba.cache
+*.broken
+*.tmp
+.portable_release.json
 
 # ── 运行时 ───────────────────────────────────────────────
 ui.pid
@@ -61,6 +77,9 @@ tts_eval/reports/score_*.json
 tts_eval/reports/chapter__chunks_*.json
 #    本机书库逐文件清单
 tts_eval/reports/library_challenge.json
+#    文件名里带书名的一致性审计（上游漏排除了，这里补上）：
+#    consistency2_<书名>_*.json 的文件名与 "book" 字段都暴露了本人的书库
+tts_eval/reports/consistency2_*.json
 #    单本书的原始审计输出与日志
 tts_eval/reports/evidence/
 #    评测用书稿分段原文

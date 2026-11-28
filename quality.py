@@ -144,11 +144,15 @@ class SegmentGate:
     def __init__(self, ref_audio, sim_min=0.62, flatness_max=0.08,
                  bad_dur=70.0, scorer=None,
                  win_sim_min=0.45, win_sec=3.0, win_hop=1.5, win_rms_floor=0.010,
-                 hf_tonality_min=0.04, hf_tonality_min_dur=3.0):
+                 hf_tonality_min=0.04, hf_tonality_min_dur=3.0,
+                 sim_min_dur=1.5):
         import soundfile as sf
         self.sim_min = sim_min
         self.flatness_max = flatness_max
         self.bad_dur = bad_dur
+        # 太短的段（章节标题、"住手！"这种）声纹 embedding 本身就不稳，
+        # 拿它判"音色跑偏"会误报、白白触发重生成。低于这个时长只查时长/噪声。
+        self.sim_min_dur = sim_min_dur
         # 段内滑窗：抓"整段平均正常、但局部换人"的情况（平均会把局部缺陷抹平）
         self.win_sim_min = win_sim_min
         self.win_sec = win_sec
@@ -208,7 +212,7 @@ class SegmentGate:
             reasons.append(f'超长{dur:.0f}s')
         m = {'dur': dur}
         # 极短段无法可靠算声纹，只查时长
-        if dur >= 1.0:
+        if dur >= self.sim_min_dur:
             e = self.scorer.embed(w, sr)
             m['sim'] = float(np.dot(e, self.ref_emb))
             if m['sim'] < self.sim_min:
@@ -223,12 +227,12 @@ class SegmentGate:
             m['flatness'] = spectral_flatness(w, sr)
             if m['flatness'] > self.flatness_max:
                 reasons.append(f'噪声退化{m["flatness"]:.2f}')
-            # 电音：6-9kHz 被过度谐波化（人声 0.18~0.23，电音 ~0.03）
-            # 短段该谱统计量方差大，故设最短时长门槛
-            if dur >= self.hf_tonality_min_dur:
-                m['hf_tonality'] = hf_tonality(w, sr)
-                if m['hf_tonality'] < self.hf_tonality_min:
-                    reasons.append(f'疑似电音{m["hf_tonality"]:.3f}')
+        # 电音：6-9kHz 被过度谐波化（人声 0.18~0.23，电音 ~0.03）
+        # 短段该谱统计量方差大，故设最短时长门槛
+        if dur >= self.hf_tonality_min_dur:
+            m['hf_tonality'] = hf_tonality(w, sr)
+            if m['hf_tonality'] < self.hf_tonality_min:
+                reasons.append(f'疑似电音{m["hf_tonality"]:.3f}')
         return (not reasons), '; '.join(reasons), m
 
     def score(self, wav, sr):

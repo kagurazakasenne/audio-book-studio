@@ -7,6 +7,8 @@
 
 | 组件 | 授权 | 说明 |
 |---|---|---|
+| [pypinyin](https://github.com/mozillazg/python-pinyin) | MIT | 多音字读音判断（字/词读音表）；以纯 Python 包形式随 `python/Lib/site-packages` 分发 |
+| [jieba](https://github.com/fxsjy/jieba) | MIT | 中文分词与词性标注（判断「地/得」是否助词）；含 `dict.txt` 词典，随包分发 |
 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) | Apache License 2.0 | `vendor/Qwen3-TTS/` 内为其源码（含 `LICENSE`）；模型权重约 2.3GB，**不在本仓库**，由 `setup.ps1` 下载 |
 | CAM++（3D-Speaker） | Apache License 2.0 | 声纹模型，质检门用它度量"像不像参考音色"；权重 `campplus.onnx` **不在本仓库** |
 | ffmpeg / ffprobe | LGPL / GPL | 仅作为**外部可执行文件**调用，未修改、未链接；二进制 **不在本仓库** |

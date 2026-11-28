@@ -7,7 +7,9 @@ import os
 import sys
 
 PKG = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(PKG, 'audiobook_tool'))
+# 两种布局都支持：仓库布局（代码就在本目录）与发行包布局（代码在 audiobook_tool\）
+for p in (os.path.join(PKG, 'audiobook_tool'), PKG):
+    sys.path.insert(0, p)
 
 bad = 0
 
@@ -39,12 +41,22 @@ except Exception as e:                                   # noqa: BLE001
     print(f'  MISS torch: {e}')
 
 for m in ('torchaudio', 'transformers', 'librosa', 'soundfile',
-          'onnxruntime', 'qwen_tts', 'modelscope'):
+          'onnxruntime', 'qwen_tts', 'modelscope',
+          'fastapi', 'uvicorn', 'pypinyin', 'jieba'):     # Web 服务 + 多音字建议
     # 注：gradio 已弃用（旧界面归档为 _legacy_gradio.py），2026-10-14 由打包 Bot 移出本清单
     try:
         mod = __import__(m)
         ver = getattr(mod, '__version__', '')
         print(f'  OK   import {m} {ver}')
+    except Exception as e:                               # noqa: BLE001
+        bad += 1
+        print(f'  MISS import {m}: {e}')
+
+print('  --- 程序模块 ---')
+for m in ('engine', 'profiles', 'pronounce', 'refprep', 'postproc', 'rewrite'):
+    try:
+        __import__(m)
+        print(f'  OK   import {m}')
     except Exception as e:                               # noqa: BLE001
         bad += 1
         print(f'  MISS import {m}: {e}')

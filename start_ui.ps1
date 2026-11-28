@@ -9,7 +9,12 @@
 $ErrorActionPreference = 'SilentlyContinue'
 
 $Root   = $PSScriptRoot
-$Pkg    = Split-Path $Root -Parent
+# Two layouts share this script:
+#   repo      : <repo>\server.py, <repo>\start_ui.ps1  -> package root == repo root
+#   portable  : <pkg>\audiobook_tool\server.py         -> package root == parent
+# Decide by folder name; do NOT test for server.py (it exists in both).
+if ((Split-Path $Root -Leaf) -eq 'audiobook_tool') { $Pkg = Split-Path $Root -Parent }
+else { $Pkg = $Root }
 $App    = Join-Path $Root 'server.py'
 $PidF   = Join-Path $Root 'ui.pid'
 $LogOut = Join-Path $Root 'uilog.txt'
@@ -20,8 +25,10 @@ function Resolve-Python {
     if ($env:AUDIOBOOK_PYTHON -and (Test-Path $env:AUDIOBOOK_PYTHON)) { return $env:AUDIOBOOK_PYTHON }
     $cands = @(
         (Join-Path $Pkg 'envs\audiobook\Scripts\python.exe'),
+        (Join-Path $Root 'envs\audiobook\Scripts\python.exe'),
         (Join-Path (Split-Path $Pkg -Parent) 'envs\audiobook\Scripts\python.exe'),
         (Join-Path $Pkg '.venv\Scripts\python.exe'),
+        (Join-Path $Root '.venv\Scripts\python.exe'),
         (Join-Path $Pkg 'envs\qwen3tts\Scripts\python.exe')
     )
     foreach ($c in $cands) { if (Test-Path $c) { return $c } }

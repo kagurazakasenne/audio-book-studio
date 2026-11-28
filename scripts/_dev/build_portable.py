@@ -4,18 +4,18 @@ audiobook_tool —— 自包含 Windows 发行包构建脚本（可重复执行 
 
 做出来的包长这样（解压即用，不需要装 Python、不需要配环境变量、不需要管理员权限）：
 
-    audiobook-tool-portable\
+    audiobook-tool-studio\
       启动.bat / start.bat          双击即用（内部用 %~dp0 相对调用包内解释器）
       自检.bat / selfcheck.bat      selfcheck.py
       停止.bat / stop.bat           关掉 7860 端口的服务
-      下载模型.bat                  仅 lite 版需要（走包内 modelscope 下载权重）
+      下载模型.bat                  仅一键包需要（走包内 modelscope 下载权重）
       使用说明.md                    发行说明（体积、首次使用、已知限制、验证情况）
       python\                       内置 CPython 3.12（底座复制 + 依赖平铺，无 venv）
       audiobook_tool\               产品代码（server.py / static / scripts / input / output）
-      models\                       full: Qwen3-TTS 权重 + campplus.onnx；lite: 仅 campplus.onnx
+      models\                       完整包: Qwen3-TTS 权重 + campplus.onnx；一键包: 仅 campplus.onnx
       bin\                          ffmpeg.exe / ffprobe.exe
       reference_audio\              空目录（参考音频有版权，不随包分发）
-      tools\download_model.py       lite 的权重下载器
+      tools\download_model.py       一键包的权重下载器
       docs\                         （不随包：开发期文档含书稿片段/书名/个人素材名，要带得加 --with-dev-docs）
 
 为什么这样摆：`config.py` 的路径解析第 ③ 级就是「发行包内约定位置」
@@ -46,12 +46,12 @@ audiobook_tool —— 自包含 Windows 发行包构建脚本（可重复执行 
 附两条同批踩到的（同属"换机才炸"）：
    a. 打包产物里别用"靠 PATH 找"的外部命令（如 `powershell`）：用 `%SystemRoot%\...` 绝对路径。
       实测：PATH 只剩 system32 时 `停止.bat` 报 `'powershell' is not recognized`。
-   b. zip 里要带**顶层目录**（本例 `audiobook-tool-portable/`），否则解压会把文件撒进当前目录；
+   b. zip 里要带**顶层目录**（本例 `audiobook-tool-studio/`），否则解压会把文件撒进当前目录；
       分片 zip 各片用同一顶层名，用户才能"都解压到同一目录"合并。
 
 用法（在仓库根或任意目录执行均可）：
-    python scripts\_dev\build_portable.py --lite            # 只构建 lite 树（不打包）
-    python scripts\_dev\build_portable.py --full --zip      # full 树 + 打 zip
+    python scripts\_dev\build_portable.py --ready           # 只构建一键包树（不打包）
+    python scripts\_dev\build_portable.py --complete --zip  # 完整包树 + 打 zip
     python scripts\_dev\build_portable.py --both --zip --split   # 两版都构建并分片打包
 
 依赖：本机已有的开发 venv（含 torch 等全部依赖）+ 一个 Python 3.12 底座解释器。
@@ -82,7 +82,9 @@ DEFAULT_OUT = os.path.join(REPO, 'dist')
 
 # 产品代码（原样复制，不改一个字节）
 APP_FILES = ['server.py', 'config.py', 'engine.py', 'quality.py',
-             'ebook.py', 'text_clean.py', 'speaker.py']
+             'ebook.py', 'text_clean.py', 'speaker.py',
+             # 增强版新增：音色配置 / 多音字词表 / 智能建议 / 参考音频体检 / 段级后处理
+             'profiles.py', 'pronounce.py', 'rewrite.py', 'refprep.py', 'postproc.py']
 APP_DIRS = ['static']
 # 仓库根下的自检/安装脚本（发行包根目录）
 ROOT_FILES = ['selfcheck.py', 'selftest_model.py', 'requirements.txt',
@@ -103,16 +105,27 @@ VC_DLLS = ['msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll',
            'concrt140.dll']
 SYSTEM32 = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')
 
-MODEL_DIRNAME = 'Qwen3-TTS-12Hz-0.6B-Base'
+# 发行包顶层目录名 / zip 名前缀（fork 后的项目名）
+PRODUCT = 'audiobook-tool-studio'
+
+# 随包分发的 TTS 权重目录名（本 fork 默认 1.7B-Base；构建机上只有 0.6B 时用
+#   set AUDIOBOOK_BUILD_MODEL=Qwen3-TTS-12Hz-0.6B-Base  覆盖）
+MODEL_DIRNAME = os.environ.get('AUDIOBOOK_BUILD_MODEL', 'Qwen3-TTS-12Hz-1.7B-Base')
 MODEL_REL = os.path.join('models', MODEL_DIRNAME)
 CAMPP_REF = os.path.join('models', 'campplus.onnx')
 
 # 开发机路径指纹：构建产物里出现任何一个都算失败
+# 只匹配**本机构建用户**的目录，不要写成 `Users\<任意名字>`：click / huggingface_hub 等
+# 第三方包的 docstring 里到处是「盘符:\Users\用户名\Foo Bar」这种示例，泛匹配会误报一片。
+# 换构建机时 USERNAME 自动跟着变，无需改代码。
+_ME = os.environ.get('USERNAME') or os.environ.get('USER') or ''
 DEV_PATH_PATTERNS = [
-    re.compile(r'[A-Za-z]:[\\/]commuting[\\/]', re.I),
-    re.compile(r'[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}xiaoh[\\/]', re.I),
+    re.compile(r'[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}' + re.escape(_ME) + r'[\\/]', re.I) if _ME else None,
+    re.compile(re.escape(REPO) + r'[\\/]', re.I),        # 本机仓库根（换盘也能抓到）
+    re.compile(r'[A-Za-z]:[\\/]commuting[\\/]', re.I),  # 上游作者的项目根，留着不误报
     re.compile(r'envs[\\/]qwen3tts', re.I),
 ]
+DEV_PATH_PATTERNS = [p for p in DEV_PATH_PATTERNS if p is not None]
 TEXT_EXT = {'.py', '.pth', '.json', '.bat', '.cmd', '.ps1', '.cfg', '.toml',
             '.txt', '.md', '.ini', '.yaml', '.yml'}
 SCAN_LIMIT = 8 * 1024 * 1024      # 单文件扫描上限
@@ -247,19 +260,20 @@ def find_base_python(venv, explicit):
 
 # ─────────────────────── 使用说明 / 启动器 ───────────────────────
 
-README_TMPL = """# 有声书生成工具 —— 便携版 · {edition}
+README_TMPL = """# 有声书工坊 · {edition}
 
 把电子书批量转成**克隆指定音色**的有声书，全本地运行，不上传任何内容。
 
 > 本包**已内置 Python 解释器与全部依赖**：目标电脑不需要安装 Python、不需要 pip、
-> 不需要配环境变量、不需要管理员权限。但**必须有 NVIDIA 显卡与驱动**（显存建议 ≥ 6 GB）。
+> 不需要配环境变量、不需要管理员权限。但**必须有 NVIDIA 显卡与驱动**
+> （1.7B 权重建议显存 ≥ 10 GB；只有 6 GB 请下 0.6B，见第二节）。
 
 ---
 
 ## 一、快速开始
 
-0. **先看解压**：压缩包内有一个顶层目录 `audiobook-tool-portable\\`。
-   - lite 版有两个分片（`part1of2` / `part2of2`），**两个都要解压到同一个目录**才能用；
+0. **先看解压**：压缩包内有一个顶层目录 `audiobook-tool-studio\\`。
+   - 一键包有两个分片（`part1of2` / `part2of2`），**两个都要解压到同一个目录**才能用；
      只解其中一个会缺文件。
 1. 把压缩包解压到**任意可写的目录**（例如 `D:\\audiobook-tool`）
    - ⚠️ **不要放在 `C:\\Program Files` 这类需要管理员权限的位置**：
@@ -301,11 +315,21 @@ README_TMPL = """# 有声书生成工具 —— 便携版 · {edition}
 
 | 版本 | 解压后体积 | 压缩包 | 说明 |
 |---|---|---|---|
-| **lite** | ≈ {lite_raw} | ≈ {lite_zip} | 不含 TTS 权重（用 `下载模型.bat` 拉） |
-| **full** | ≈ {full_raw} | ≈ {full_zip} | 含 Qwen3-TTS 权重，解压即能出声（仍需自备参考音频） |
+| **一键包** | ≈ {lite_raw} | ≈ {lite_zip} | 内置运行环境，不含 TTS 权重（用 `下载模型.bat` 拉，约 4.3 GB） |
+| **完整包** | ≈ {full_raw} | ≈ {full_zip} | 含 Qwen3-TTS 权重，解压即能出声（仍需自备参考音频） |
 
 两版差异**只有 `models\\{model_dir}\\`**（TTS 权重）；其余完全一致。
 `models\\campplus.onnx`（声纹质检模型，27 MB）两版都有。
+
+一键包首次请按显存选权重（`下载模型.bat` 后面跟参数）：
+
+| 命令 | 下什么 | 显存建议 |
+|---|---|---|
+| `下载模型.bat` | 1.7B-Base（默认，克隆音色） | ≥ 10 GB |
+| `下载模型.bat 0.6b` | 0.6B-Base（原版那套） | ≥ 6 GB |
+| `下载模型.bat 1.7b-cv` | 再下一个 1.7B-CustomVoice（9 个预置音色） | ≥ 10 GB |
+
+> 只装一个 Base 就能用；CustomVoice 只是让「预置音色」那一栏出现，不装就隐藏。
 
 ---
 
@@ -314,9 +338,9 @@ README_TMPL = """# 有声书生成工具 —— 便携版 · {edition}
 | 项 | 要求 |
 |---|---|
 | 系统 | Windows 10/11 64 位 |
-| 显卡 | **NVIDIA**，显存 ≥ 6 GB（CPU 能跑但极慢）；驱动建议较新版本 |
+| 显卡 | **NVIDIA**，显存 ≥ 10 GB（1.7B）/ ≥ 6 GB（0.6B）；CPU 能跑但极慢 |
 | 磁盘 | full ≈ {full_raw} 解压 + 生成产物空间（一章约 5~15 MB） |
-| 网络 | 只有 lite 首次下模型需要；生成过程完全离线 |
+| 网络 | 只有一键包首次下模型需要；生成过程完全离线 |
 
 ---
 
@@ -392,7 +416,7 @@ if not exist "%ROOT%audiobook_tool\server.py" (
   exit /b 1
 )
 echo ============================================================
-echo   Audiobook Tool  -  portable package
+echo   Audiobook Tool Studio  -  ready-to-run package
 echo   python : %ROOT%python\python.exe
 echo   app    : %ROOT%audiobook_tool\server.py
 echo   url    : http://127.0.0.1:7860   (browser opens automatically)
@@ -453,41 +477,66 @@ chcp 65001 >nul
 setlocal
 set "ROOT=%~dp0"
 set "PYTHONIOENCODING=utf-8"
-"%ROOT%python\python.exe" "%ROOT%tools\download_model.py"
+rem 可带参数: 下载模型.bat 0.6b  /  下载模型.bat 1.7b-cv   （默认 1.7b）
+"%ROOT%python\python.exe" "%ROOT%tools\download_model.py" %*
 pause
 endlocal
 '''
 
 DOWNLOAD_PY = '''# -*- coding: utf-8 -*-
-"""下载 Qwen3-TTS-12Hz-0.6B-Base 权重到 <包根>\\models\\（lite 版首次使用前必跑）。
+"""下载 Qwen3-TTS 权重到 <包根>\\models\\（一键包首次使用前必跑）。
 
-权重约 1.8 GB；huggingface.co 在国内通常不可达，所以走 ModelScope。
+用法:
+    python tools\\download_model.py            # 默认 1.7B-Base（克隆音色，约 4.3 GB）
+    python tools\\download_model.py 0.6b       # 显存 ≤ 6GB 的机器（约 2.3 GB）
+    python tools\\download_model.py 1.7b-cv    # 额外下 1.7B-CustomVoice（预置音色）
+huggingface.co 在国内通常不可达，所以走 ModelScope。
 """
 import os
 import sys
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DST = os.path.join(PKG, 'models', 'Qwen3-TTS-12Hz-0.6B-Base')
+MODELS_DIR = os.path.join(PKG, 'models')
 
-if os.path.isfile(os.path.join(DST, 'model.safetensors')):
-    print('模型已存在，无需下载:', DST)
-    sys.exit(0)
+WANT = {
+    '1.7b':    ('Qwen/Qwen3-TTS-12Hz-1.7B-Base',         'Qwen3-TTS-12Hz-1.7B-Base',         '约 4.3 GB'),
+    '0.6b':    ('Qwen/Qwen3-TTS-12Hz-0.6B-Base',         'Qwen3-TTS-12Hz-0.6B-Base',         '约 2.3 GB'),
+    '1.7b-cv': ('Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice',  'Qwen3-TTS-12Hz-1.7B-CustomVoice',  '约 4.3 GB'),
+}
 
-os.makedirs(os.path.dirname(DST), exist_ok=True)
-try:
-    from modelscope import snapshot_download
-except Exception as e:                                    # noqa: BLE001
-    print('无法导入 modelscope（包不完整？）:', e)
-    sys.exit(1)
 
-print('开始下载 Qwen3-TTS-12Hz-0.6B-Base（约 1.8 GB）...')
-print('目标:', DST)
-snapshot_download('Qwen/Qwen3-TTS-12Hz-0.6B-Base', local_dir=DST)
-if os.path.isfile(os.path.join(DST, 'model.safetensors')):
-    print('完成 ✅')
-else:
-    print('下载似乎未完成，请重跑本脚本')
-    sys.exit(1)
+def need(dest):
+    return not os.path.isfile(os.path.join(dest, 'model.safetensors'))
+
+
+def main():
+    key = (sys.argv[1] if len(sys.argv) > 1 else '1.7b').lower()
+    if key not in WANT:
+        print('未知参数 %r，可用: %s' % (key, ', '.join(WANT)))
+        return 2
+    repo_id, dirname, size = WANT[key]
+    dst = os.path.join(MODELS_DIR, dirname)
+    if not need(dst):
+        print('已存在，无需下载:', dst)
+        return 0
+    try:
+        from modelscope import snapshot_download
+    except Exception as e:                                    # noqa: BLE001
+        print('无法导入 modelscope（包不完整？）:', e)
+        return 1
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    print('开始下载 %s（%s）...' % (repo_id, size))
+    print('目标:', dst)
+    snapshot_download(repo_id, local_dir=dst)
+    if need(dst):
+        print('下载似乎未完成，请重跑本脚本（已下的文件会跳过）')
+        return 1
+    print('完成 ✅  启动程序后用「试听一句话」确认能出声。')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
 '''
 
 REF_README = """这个目录里放「参考音频」（克隆音色用）。
@@ -510,8 +559,12 @@ def copy_python_base(base_py, tree):
     """复制底座解释器（去 Doc/include/libs/Scripts），并平铺开发 venv 的 site-packages。"""
     dst = os.path.join(tree, 'python')
     log('【1/8】复制底座解释器 %s' % base_py)
+    # 必须排除底座自带的 site-packages：官方安装里它基本是空的，但拿「已经装好依赖的
+    # python（例如一个发行包内置的 python）」当底座时，这里可能有几 GB —— 复制完
+    # 下一步 overlay 又要删掉重铺，白搬一次，还会踩到目录删不掉的权限问题。
     n = robocopy(base_py, dst, xd=['Doc', 'include', 'libs', 'Scripts',
-                                   os.path.join(base_py, 'Lib', 'test')])
+                                   os.path.join(base_py, 'Lib', 'test'),
+                                   os.path.join(base_py, 'Lib', 'site-packages')])
     log(f'  → {n} 个文件, {human(dir_size(dst))}')
     return dst
 
@@ -526,7 +579,28 @@ def overlay_site_packages(venv, tree):
     rmtree_safe(dst, 'site-packages')
     os.makedirs(dst, exist_ok=True)
     robocopy(sp, dst)
-    log(f'  → {count_files(dst)} 个文件, {human(dir_size(dst))}')
+    # robocopy /MT 会偶发**静默漏文件**（源是 junction、跨卷、杀毒扫描时都可能），
+    # 而且退出码仍正常 —— 这样会做出一个「能启动、但 import 报 No module named」的坏包。
+    # 所以复制完必须核对数量，少了就逐文件补齐，补不齐就中止。
+    n_src, n_dst = count_files(sp), count_files(dst)
+    if n_src != n_dst:
+        log(f'  ⚠ 文件数不一致（源 {n_src} / 包 {n_dst}），逐文件补齐…')
+        for dp, dn, fn in os.walk(sp):
+            rel = os.path.relpath(dp, sp)
+            os.makedirs(os.path.join(dst, rel), exist_ok=True)
+            for f in fn:
+                s = os.path.join(dp, f)
+                d = os.path.join(dst, rel, f)
+                try:
+                    if not os.path.isfile(d) or os.path.getsize(d) != os.path.getsize(s):
+                        shutil.copy2(s, d)
+                except OSError as e:
+                    log(f'    补齐失败 {f}: {e}')
+        n_dst = count_files(dst)
+        if n_src != n_dst:
+            die(f'依赖复制仍不完整（源 {n_src} / 包 {n_dst}）：检查磁盘空间、杀毒软件或换个 stage 目录')
+        log(f'  ✓ 已补齐到 {n_dst} 个文件')
+    log(f'  → {n_dst} 个文件, {human(dir_size(dst))}')
 
 
 def install_qwen_tts_plain(repo, tree):
@@ -543,9 +617,13 @@ def install_qwen_tts_plain(repo, tree):
     if not os.path.isdir(src):
         die(f'找不到 qwen_tts 源码: {src}')
     dst = os.path.join(sp, 'qwen_tts')
-    if os.path.isdir(dst):
-        shutil.rmtree(dst)
-    shutil.copytree(src, dst, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    # 不要先 rmtree：它是一边遍历一边删，删到一半碰到删不掉的目录（受控文件夹访问 /
+    # 目录被占用 / 只读介质）就抛异常，此时目标已经被删残；如果这时选择「沿用现有目录」，
+    # 包里就留下一个缺文件的 qwen_tts —— 症状是启动后 import 报
+    # No module named 'qwen_tts.core.tokenizer_12hz.configuration_...'。
+    # 用 dirs_exist_ok 直接覆盖：幂等、补齐缺失、不需要删除权限。
+    shutil.copytree(src, dst, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
     # direct_url.json 里也带着开发机路径，一起清掉（纯元数据）
     du = os.path.join(sp, 'qwen_tts-0.1.1.dist-info', 'direct_url.json')
     if os.path.isfile(du):
@@ -711,6 +789,10 @@ REQUIRED = [
     'python/python.exe',
     'python/Lib/site-packages/torch/__init__.py',
     'python/Lib/site-packages/qwen_tts/__init__.py',
+    # 只有 __init__.py 不够：这两个子模块曾经被「删残的目录」吃掉，
+    # 包能启动但 import qwen_tts 就报 No module named，必须单独点名校验
+    'python/Lib/site-packages/qwen_tts/core/models/modeling_qwen3_tts.py',
+    'python/Lib/site-packages/qwen_tts/core/tokenizer_12hz/configuration_qwen3_tts_tokenizer_v2.py',
     'python/Lib/site-packages/fastapi/__init__.py',
     'python/Lib/site-packages/onnxruntime/__init__.py',
     'audiobook_tool/server.py',
@@ -767,7 +849,7 @@ def verify_tree(tree, with_model, repo=None, with_dev_docs=False):
             missing.append('models/%s/model.safetensors' % MODEL_DIRNAME)
     else:
         if os.path.isdir(os.path.join(tree, 'models', MODEL_DIRNAME)):
-            missing.append('!! lite 版里不应存在 models/%s' % MODEL_DIRNAME)
+            missing.append('!! 一键包里不应存在 models/%s' % MODEL_DIRNAME)
     if missing:
         die('缺少必需文件:\n  ' + '\n  '.join(missing))
     # 大文件体积必须与源一致（防复制截断）
@@ -807,7 +889,7 @@ def list_entries(tree):
     return sorted(out)
 
 
-def make_zip(tree, entries, zpath, compresslevel=6, prefix='audiobook-tool-portable/'):
+def make_zip(tree, entries, zpath, compresslevel=6, prefix=PRODUCT + '/'):
     total = sum(os.path.getsize(os.path.join(tree, e.replace('/', os.sep))) for e in entries)
     log(f'  打包 {os.path.basename(zpath)}：{len(entries)} 个文件, {human(total)} → deflate level {compresslevel}')
     done = 0
@@ -895,16 +977,21 @@ def write_zips(tree, out, stem, entries, split, also_split, cap_gb, result):
 # ─────────────────────────── 主流程 ───────────────────────────
 
 def build_readme(tree, edition, sizes, verified, unverified):
+    # edition 可能传内部枚举（lite/full/ready/complete）也可能直接传中文标签，
+    # 统一归一成布尔，避免下面三个分支判错（改名那次差点在这里翻车）
+    lite = edition in ('lite', 'ready', '一键包')
     tree_txt = '\n'.join(tree_lines(tree))          # 现算：调用时树已经建好了
     first_launch = sizes.get('first_launch', '（未实测）')
     synth_time = sizes.get('synth_time', '（未实测）')
     test_machine = sizes.get('test_machine', '（未记录）')
     txt = README_TMPL.format(
-        edition='lite 版（不含 TTS 权重）' if edition == 'lite' else 'full 版（含 TTS 权重）',
-        model_step=('**先双击 `下载模型.bat`** 下载 TTS 权重（约 1.8 GB，需要能访问 modelscope.cn），'
-                    '下完再启动。' if edition == 'lite'
+        edition='一键包（不含 TTS 权重）' if lite else '完整包（含 TTS 权重）',
+        model_step=('**先双击 `下载模型.bat`** 下载 TTS 权重（默认 1.7B，约 4.3 GB，需要能访问 '
+                    'modelscope.cn），下完再启动。显存只有 6 GB 请改成 `下载模型.bat 0.6b`。'
+                    if lite
                     else '双击 `启动.bat` 直接开始（权重已随包附带）。'),
-        download_tip=('下载 TTS 权重（约 1.8 GB，需要能访问 modelscope.cn）' if edition == 'lite'
+        download_tip=('下载 TTS 权重（默认 1.7B 约 4.3 GB；6GB 显存用 `下载模型.bat 0.6b`）'
+                      if lite
                       else '本包已含权重，一般用不到；模型缺失时可用它重新下载'),
         tree=tree_txt,
         lite_raw=sizes['lite_raw'], lite_zip=sizes['lite_zip'],
@@ -933,9 +1020,11 @@ def tree_lines(tree):
 def main():
     ap = argparse.ArgumentParser(description='构建 audiobook_tool 自包含 Windows 发行包')
     g = ap.add_mutually_exclusive_group()
-    g.add_argument('--lite', action='store_true', help='只构建 lite（不含 TTS 权重）')
-    g.add_argument('--full', action='store_true', help='只构建 full（含 TTS 权重）')
-    g.add_argument('--both', action='store_true', help='先 full 再派生 lite（默认）')
+    g.add_argument('--ready', '--lite', dest='lite', action='store_true',
+                   help='只构建一键包（内置运行环境，不含 TTS 权重）')
+    g.add_argument('--complete', '--full', dest='full', action='store_true',
+                   help='只构建完整包（含 TTS 权重）')
+    g.add_argument('--both', action='store_true', help='先完整包再派生一键包（默认）')
     ap.add_argument('--zip', action='store_true', help='同时打 zip')
     ap.add_argument('--split', action='store_true',
                     help='只出分片 zip（每片预计 <2GiB，GitHub Release 用）')
@@ -959,10 +1048,10 @@ def main():
     repo = os.path.abspath(args.repo)
     venv = find_venv(args.venv)
     base_py = find_base_python(venv, args.base_python)
-    tree = os.path.join(os.path.abspath(args.stage), 'audiobook-tool-portable')
+    tree = os.path.join(os.path.abspath(args.stage), PRODUCT)
     out = os.path.abspath(args.out)
 
-    log('=== audiobook_tool 便携包构建 ===')
+    log('=== 有声书工坊 · 一键包构建 ===')
     log(f'仓库      : {repo}')
     log(f'开发 venv : {venv}')
     log(f'底座解释器: {base_py}')
@@ -985,10 +1074,10 @@ def main():
     verified = facts.get('verified') or DEFAULT_VERIFIED
     unverified = facts.get('unverified') or DEFAULT_UNVERIFIED
     sizes = {'tree_lines': tree_lines(tree),
-             'lite_raw': facts.get('lite_raw', '≈5.12 GiB'),
-             'lite_zip': facts.get('lite_zip', '≈2.87 GiB（分两片）'),
-             'full_raw': facts.get('full_raw', '≈7.47 GiB'),
-             'full_zip': facts.get('full_zip', '≈4.78 GiB'),
+             'lite_raw': facts.get('lite_raw', '≈5.3 GiB'),
+             'lite_zip': facts.get('lite_zip', '≈2.9 GiB（分两片）'),
+             'full_raw': facts.get('full_raw', '≈9.6 GiB'),
+             'full_zip': facts.get('full_zip', '≈5.0 GiB'),
              'first_launch': facts.get('first_launch', '未记录'),
              'synth_time': facts.get('synth_time', '未记录'),
              'test_machine': facts.get('test_machine', '未记录')}
@@ -998,13 +1087,13 @@ def main():
     copy_vc_runtime(tree)
     sanitized = copy_app(repo, tree, args.with_dev_docs)
     copy_assets(repo, tree, with_model)
-    build_readme(tree, 'full' if with_model else 'lite', sizes, verified, unverified)
+    build_readme(tree, '完整包' if with_model else '一键包', sizes, verified, unverified)
     vr = verify_tree(tree, with_model, repo, args.with_dev_docs)
     raw = dir_size(tree)
     log('【8/8】构建完成')
 
     result = {
-        'tree': tree, 'edition': 'full' if with_model else 'lite',
+        'tree': tree, 'edition': 'complete' if with_model else 'ready',
         'raw_bytes': raw, 'files': count_files(tree),
         'python': python_version_of(tree),
         'verify': {'dev_path_hits': len(vr['dev_path_hits']), 'pth_bad': len(vr['pth_bad']),
@@ -1016,19 +1105,19 @@ def main():
     log(f'树体积      : {human(raw)} / {result["files"]} 个文件')
 
     if args.zip:
-        stem = 'audiobook-tool-portable-full' if with_model else 'audiobook-tool-portable-lite'
+        stem = 'audiobook-tool-studio-complete' if with_model else 'audiobook-tool-studio-ready'
         entries = list_entries(tree)
         write_zips(tree, out, stem, entries, args.split, args.also_split,
                    args.split_cap, result)
-        # full 打完 → 就地派生 lite（同一个树，删掉权重再打）
+        # 完整包打完 → 就地派生一键包（同一个树，删掉权重再打）
         if args.both:
             md = os.path.join(tree, 'models', MODEL_DIRNAME)
             if os.path.isdir(md):
                 rmtree_safe(md, MODEL_DIRNAME)
             if os.path.isdir(md):
-                die('模型目录没能删掉，lite 版不干净')
-            log('  派生 lite：模型权重已移除，其余与 full 完全一致')
-            build_readme(tree, 'lite',
+                die('模型目录没能删掉，一键包不干净')
+            log('  派生一键包：模型权重已移除，其余与完整包完全一致')
+            build_readme(tree, '一键包',
                          {'tree_lines': tree_lines(tree),
                           'lite_raw': sizes['lite_raw'], 'lite_zip': sizes['lite_zip'],
                           'full_raw': sizes['full_raw'], 'full_zip': sizes['full_zip'],
@@ -1037,8 +1126,16 @@ def main():
                           'test_machine': sizes['test_machine']},
                          verified, unverified)
             entries = list_entries(tree)
-            write_zips(tree, out, 'audiobook-tool-portable-lite', entries,
+            write_zips(tree, out, 'audiobook-tool-studio-ready', entries,
                        args.split, args.also_split, args.split_cap, result)
+
+    # Release 页要附校验文件（`sha256sum -c` 与 GitHub 资产页都用得上）
+    if args.zip and result['zips']:
+        sums = os.path.join(out, 'SHA256SUMS.txt')
+        with open(sums, 'w', encoding='utf-8', newline='\n') as f:
+            for z in result['zips']:
+                f.write(f"{z['sha256']} *{z['name']}\n")
+        log(f'  SHA256SUMS.txt：{len(result["zips"])} 个文件')
 
     with open(os.path.join(out, 'build-result.json'), 'w', encoding='utf-8') as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
