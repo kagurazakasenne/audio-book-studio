@@ -457,5 +457,5 @@ for d in (OUTPUT_BASE, INPUT_DIR, WORK_ROOT):
             f'  原因：{e}\n'
             '  最常见的情况：项目放在 Windows 的「受控文件夹访问」保护目录里'
             '（文档 / 桌面 / 图片 / 视频），或被放进了 Program Files。\n'
-            '  解决：把整个项目目录移到普通位置（例如 D:\\audiobook-tool-studio）再启动。\n'
+            '  解决：把整个项目目录移到普通位置（例如 D:\\audio-book-studio）再启动。\n'
             '  也可以在「Windows 安全中心 → 病毒和威胁防护 → 受控文件夹访问」里放行。\n')

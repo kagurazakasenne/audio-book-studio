@@ -6,7 +6,7 @@
 ## 2026-11-28 · 界面与工作流重做 + 试听一句话（首个 fork 版本）
 
 **命名**
-- 项目改名为 **`audiobook-tool-studio`**（中文「有声书工坊」），与上游的功能集区分；fork 关系与 MIT 署名不变。
+- 项目改名为 **`audio-book-studio`**（中文「有声书工坊」），与上游的功能集区分；fork 关系与 MIT 署名不变。
   改名用 `gh repo fork --fork-name` 即可，或在 Settings 里改（fork 关系保留，旧地址自动跳转）。
 - 发行包不再沿用上游的「便携版 / lite / full」，改为 **一键包**（`-ready`，内置 Python/依赖/ffmpeg/声纹模型，
   只差 TTS 权重）与 **完整包**（`-complete`，含权重）。打包参数 `--ready` / `--complete`，旧名保留为别名。

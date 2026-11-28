@@ -4,7 +4,7 @@ audiobook_tool —— 自包含 Windows 发行包构建脚本（可重复执行 
 
 做出来的包长这样（解压即用，不需要装 Python、不需要配环境变量、不需要管理员权限）：
 
-    audiobook-tool-studio\
+    audio-book-studio\
       启动.bat / start.bat          双击即用（内部用 %~dp0 相对调用包内解释器）
       自检.bat / selfcheck.bat      selfcheck.py
       停止.bat / stop.bat           关掉 7860 端口的服务
@@ -46,7 +46,7 @@ audiobook_tool —— 自包含 Windows 发行包构建脚本（可重复执行 
 附两条同批踩到的（同属"换机才炸"）：
    a. 打包产物里别用"靠 PATH 找"的外部命令（如 `powershell`）：用 `%SystemRoot%\...` 绝对路径。
       实测：PATH 只剩 system32 时 `停止.bat` 报 `'powershell' is not recognized`。
-   b. zip 里要带**顶层目录**（本例 `audiobook-tool-studio/`），否则解压会把文件撒进当前目录；
+   b. zip 里要带**顶层目录**（本例 `audio-book-studio/`），否则解压会把文件撒进当前目录；
       分片 zip 各片用同一顶层名，用户才能"都解压到同一目录"合并。
 
 用法（在仓库根或任意目录执行均可）：
@@ -106,7 +106,7 @@ VC_DLLS = ['msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll',
 SYSTEM32 = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')
 
 # 发行包顶层目录名 / zip 名前缀（fork 后的项目名）
-PRODUCT = 'audiobook-tool-studio'
+PRODUCT = 'audio-book-studio'
 
 # 随包分发的 TTS 权重目录名（本 fork 默认 1.7B-Base；构建机上只有 0.6B 时用
 #   set AUDIOBOOK_BUILD_MODEL=Qwen3-TTS-12Hz-0.6B-Base  覆盖）
@@ -272,7 +272,7 @@ README_TMPL = """# 有声书工坊 · {edition}
 
 ## 一、快速开始
 
-0. **先看解压**：压缩包内有一个顶层目录 `audiobook-tool-studio\\`。
+0. **先看解压**：压缩包内有一个顶层目录 `audio-book-studio\\`。
    - 一键包有两个分片（`part1of2` / `part2of2`），**两个都要解压到同一个目录**才能用；
      只解其中一个会缺文件。
 1. 把压缩包解压到**任意可写的目录**（例如 `D:\\audiobook-tool`）
@@ -1105,7 +1105,7 @@ def main():
     log(f'树体积      : {human(raw)} / {result["files"]} 个文件')
 
     if args.zip:
-        stem = 'audiobook-tool-studio-complete' if with_model else 'audiobook-tool-studio-ready'
+        stem = 'audio-book-studio-complete' if with_model else 'audio-book-studio-ready'
         entries = list_entries(tree)
         write_zips(tree, out, stem, entries, args.split, args.also_split,
                    args.split_cap, result)
@@ -1126,7 +1126,7 @@ def main():
                           'test_machine': sizes['test_machine']},
                          verified, unverified)
             entries = list_entries(tree)
-            write_zips(tree, out, 'audiobook-tool-studio-ready', entries,
+            write_zips(tree, out, 'audio-book-studio-ready', entries,
                        args.split, args.also_split, args.split_cap, result)
 
     # Release 页要附校验文件（`sha256sum -c` 与 GitHub 资产页都用得上）

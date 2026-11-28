@@ -16,7 +16,7 @@
 # =============================================================================
 param(
     [string]$User = '',              # 你的 GitHub 用户名
-    [string]$ForkName = 'audiobook-tool-studio',   # fork 后的仓库名（可自定义；gh 支持 fork 时直接改名）
+    [string]$ForkName = 'audio-book-studio',   # fork 后的仓库名（可自定义；gh 支持 fork 时直接改名）
     [string]$Upstream = 'ste1lifex/audiobook-tool',
     [string]$Branch = 'main',        # 推到 fork 的哪个分支
     [string]$Message = '',           # 自定义 commit 信息

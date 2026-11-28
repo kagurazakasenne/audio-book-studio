@@ -4,7 +4,7 @@
 
 核心不是「调用了哪个 TTS」，而是让上千个段落听起来始终是同一个人—— 逐段质检、不合格自动重生成、段级断点续跑。
 
-> **`audiobook-tool-studio`** 是 [ste1lifex/audiobook-tool](https://github.com/ste1lifex/audiobook-tool) 的 fork。
+> **`audio-book-studio`** 是 [ste1lifex/audiobook-tool](https://github.com/ste1lifex/audiobook-tool) 的 fork。
 > 合成与质检内核原样保留，**界面、工作流和发行方式重做**：四个页签的界面、调参即可试听、
 > 模型换成 1.7B、发行包做到「除模型外全部开箱即用」。
 > 原版的技术文档（`AGENTS.md`、`docs/`、`tts_eval/`）全部保留，仍然适用。
@@ -46,7 +46,7 @@
 不需要装 Python、不需要 pip、不需要配环境变量、不需要管理员权限。
 **唯一要自己下的是 TTS 权重**（约 4.3 GB，所以不放进 GitHub）。
 
-1. 到 **Releases** 下载 `audiobook-tool-studio-...-ready-part1of2.zip` 和 `part2of2.zip`
+1. 到 **Releases** 下载 `audio-book-studio-ready.part1of2.zip` 和 `.part2of2.zip`
    （GitHub 单文件上限 2 GiB，所以分片；片数以 Release 页为准）。
 2. **所有分片都下载，解压到同一个目录**（例如 `D:\audiobook`）。只解压一片会缺文件。
    ⚠️ 别放系统程序目录（如 `C:\Program Files`）：首次运行要往包内写缓存，只读目录会卡住。
@@ -66,8 +66,8 @@
 ### 方式二：从源码（开发 / 改代码）
 
 ```powershell
-git clone https://github.com/<你的用户名>/audiobook-tool-studio.git
-cd audiobook-tool-studio
+git clone https://github.com/<你的用户名>/audio-book-studio.git
+cd audio-book-studio
 
 # 一条命令搭好环境：venv + CUDA torch + 依赖 + qwen_tts 源码 + ffmpeg + 模型 + 自检
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -183,7 +183,7 @@ python scripts\_dev\build_portable.py --complete --zip --split
 
 | 项 | 原版 | 本 fork |
 |---|---|---|
-| 发行包名 | 便携版（lite / full），`audiobook-tool-portable-*` | 一键包 / 完整包，`audiobook-tool-studio-{ready,complete}-*` |
+| 发行包名 | 便携版（lite / full），`audiobook-tool-portable-*` | 一键包 / 完整包，`audio-book-studio-{ready,complete}-*` |
 | TTS 权重 | 0.6B，约 1.8 GB | **1.7B，约 4.3 GB** |
 | `下载模型.bat` | 固定下 0.6B | 三档：`0.6b` / `1.7b`（默认）/ `1.7b-cv` |
 | 源码路径的 ffmpeg | `setup.ps1` 不管 ffmpeg，也不下 campplus；clone 完要自己把 `ffmpeg.exe` / `ffprobe.exe` 放进 `bin\` 或装进 PATH，否则拼接与响度归一直接失败（原版 README 也没提这条） | `setup.ps1` 从 FFmpeg-Builds 取 win64 版放进 `bin\`（`PATH` 里已有就跳过，`-NoFfmpeg` 可关），并顺带下 `campplus.onnx` |
