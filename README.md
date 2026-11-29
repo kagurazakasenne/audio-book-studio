@@ -113,9 +113,6 @@ python scripts\_dev\build_portable.py --ready --zip --split
 python scripts\_dev\build_portable.py --complete --zip --split
 ```
 
-产物在 `dist\`，分片按 1.9 GB 切。脚本会顺手校验：开发机路径指纹、`.pth` 里的绝对路径、
-包内不许出现示例语音和参考台词、大文件体积与源一致。上传 Release 时把分片和 `SHA256SUMS.txt` 一起传。
-构建需要三样东西：一个开发 venv（`envs\audiobook`）、一个 Python 3.12 底座、本机的 `models\`。
 
 ---
 
